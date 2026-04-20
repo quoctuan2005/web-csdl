@@ -1,0 +1,133 @@
+{% extends 'base.html' %}
+{% block title %}Search — ClassicModels{% endblock %}
+{% block page_title %}🔍 Search{% endblock %}
+
+{% block content %}
+<!-- Search Tabs -->
+<div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('customers')" id="tab-customers">Customers</button>
+    <button class="tab-btn" onclick="switchTab('orders')" id="tab-orders">Orders</button>
+    <button class="tab-btn" onclick="switchTab('products')" id="tab-products">Products</button>
+</div>
+
+<!-- Search Bar -->
+<div class="search-bar">
+    <input type="text" class="form-input" id="search-input" placeholder="Search customers by name, city, country..." onkeydown="if(event.key==='Enter')doSearch()">
+    <button class="btn btn-primary" onclick="doSearch()" id="search-btn">🔍 Search</button>
+</div>
+
+<!-- Results -->
+<div class="card">
+    <div class="card-header">
+        <div class="card-title" id="results-title">Results</div>
+        <div class="card-subtitle" id="results-count"></div>
+    </div>
+    <div id="results-container">
+        <div class="empty-state">
+            <div class="empty-state-icon">🔍</div>
+            <div class="empty-state-text">Enter a search term to get started</div>
+        </div>
+    </div>
+    <div class="pagination" id="pagination"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentTab = 'customers';
+let currentPage = 1;
+
+function switchTab(tab) {
+    currentTab = tab;
+    currentPage = 1;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById(`tab-${tab}`).classList.add('active');
+
+    const placeholders = {
+        customers: 'Search customers by name, city, country...',
+        orders: 'Search orders by number, customer name...',
+        products: 'Search products by name, vendor, product line...'
+    };
+    document.getElementById('search-input').placeholder = placeholders[tab];
+    document.getElementById('results-container').innerHTML = `
+        <div class="empty-state">
+            <div class="empty-state-icon">🔍</div>
+            <div class="empty-state-text">Enter a search term to get started</div>
+        </div>`;
+    document.getElementById('pagination').innerHTML = '';
+    document.getElementById('results-count').textContent = '';
+}
+
+async function doSearch(page = 1) {
+    const q = document.getElementById('search-input').value.trim();
+    if (!q) return;
+
+    currentPage = page;
+    const url = `/api/${currentTab}/search?q=${encodeURIComponent(q)}&page=${page}&per_page=15`;
+
+    document.getElementById('results-container').innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+
+    const data = await fetch(url).then(r => r.json());
+    document.getElementById('results-count').textContent = `${data.total} results found`;
+
+    if (data.data.length === 0) {
+        document.getElementById('results-container').innerHTML = `
+            <div class="empty-state">
+                <div class="empty-state-icon">😕</div>
+                <div class="empty-state-text">No results found for "${q}"</div>
+            </div>`;
+        document.getElementById('pagination').innerHTML = '';
+        return;
+    }
+
+    let html = '<div class="data-table-wrapper"><table class="data-table"><thead><tr>';
+
+    if (currentTab === 'customers') {
+        html += '<th>#</th><th>Customer Name</th><th>Contact</th><th>Phone</th><th>City</th><th>Country</th><th>Credit Limit</th>';
+    } else if (currentTab === 'orders') {
+        html += '<th>Order #</th><th>Customer</th><th>Order Date</th><th>Required</th><th>Shipped</th><th>Status</th>';
+    } else {
+        html += '<th>Code</th><th>Product Name</th><th>Line</th><th>Scale</th><th>Vendor</th><th>Stock</th><th>Buy Price</th><th>MSRP</th>';
+    }
+
+    html += '</tr></thead><tbody>';
+
+    data.data.forEach(item => {
+        html += '<tr>';
+        if (currentTab === 'customers') {
+            html += `<td>${item.customerNumber}</td><td><strong>${item.customerName}</strong></td>
+                     <td>${item.contactFirstName || ''} ${item.contactLastName || ''}</td>
+                     <td>${item.phone}</td><td>${item.city}</td><td>${item.country}</td>
+                     <td class="text-right">${item.creditLimit ? '$'+Number(item.creditLimit).toLocaleString() : '—'}</td>`;
+        } else if (currentTab === 'orders') {
+            html += `<td><strong>${item.orderNumber}</strong></td><td>${item.customerName || ''}</td>
+                     <td>${item.orderDate}</td><td>${item.requiredDate}</td>
+                     <td>${item.shippedDate || '—'}</td><td>${statusBadge(item.status)}</td>`;
+        } else {
+            html += `<td>${item.productCode}</td><td><strong>${item.productName}</strong></td>
+                     <td><span class="badge badge-primary">${item.productLine}</span></td>
+                     <td>${item.productScale}</td><td>${item.productVendor}</td>
+                     <td class="text-right">${item.quantityInStock}</td>
+                     <td class="text-right">$${Number(item.buyPrice).toFixed(2)}</td>
+                     <td class="text-right">$${Number(item.MSRP).toFixed(2)}</td>`;
+        }
+        html += '</tr>';
+    });
+
+    html += '</tbody></table></div>';
+    document.getElementById('results-container').innerHTML = html;
+
+    // Pagination
+    let pagHtml = '';
+    if (data.pages > 1) {
+        pagHtml += `<button class="pagination-btn" onclick="doSearch(${page-1})" ${page<=1?'disabled':''}">‹</button>`;
+        for (let i = 1; i <= Math.min(data.pages, 7); i++) {
+            pagHtml += `<button class="pagination-btn ${i===page?'active':''}" onclick="doSearch(${i})">${i}</button>`;
+        }
+        if (data.pages > 7) pagHtml += `<span class="pagination-info">... ${data.pages}</span>`;
+        pagHtml += `<button class="pagination-btn" onclick="doSearch(${page+1})" ${page>=data.pages?'disabled':''}>›</button>`;
+    }
+    document.getElementById('pagination').innerHTML = pagHtml;
+}
+</script>
+{% endblock %}

@@ -1,0 +1,138 @@
+{% extends 'base.html' %}
+{% block title %}Orders — ClassicModels{% endblock %}
+{% block page_title %}📦 Orders{% endblock %}
+
+{% block content %}
+<div class="filter-bar">
+    <input type="text" class="form-input" id="filter-search" placeholder="Search by order # or customer..." style="max-width:300px" onkeydown="if(event.key==='Enter')loadOrders()">
+    <select class="form-select" id="filter-status" onchange="loadOrders()" style="width:auto">
+        <option value="">All Status</option>
+    </select>
+    <input type="date" class="form-input" id="filter-from" style="width:auto" onchange="loadOrders()">
+    <input type="date" class="form-input" id="filter-to" style="width:auto" onchange="loadOrders()">
+    <button class="btn btn-primary btn-sm" onclick="loadOrders()">Apply</button>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <div class="card-title">Order List</div>
+        <div class="card-subtitle" id="order-count"></div>
+    </div>
+    <div id="orders-table">
+        <div class="loading"><div class="spinner"></div></div>
+    </div>
+    <div class="pagination" id="pagination"></div>
+</div>
+
+<!-- Order Detail Modal -->
+<div id="order-modal" style="display:none;position:fixed;inset:0;z-index:200;background:rgba(0,0,0,0.6);display:none;align-items:center;justify-content:center;">
+    <div style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-lg);padding:32px;max-width:800px;width:90%;max-height:80vh;overflow-y:auto;">
+        <div class="d-flex justify-between align-center mb-3">
+            <h2 id="modal-title" style="font-size:20px;font-weight:700;">Order Details</h2>
+            <button onclick="closeModal()" style="background:none;border:none;color:var(--text-muted);font-size:24px;cursor:pointer;">✕</button>
+        </div>
+        <div id="modal-content"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadStatuses() {
+    const statuses = await fetch('/api/orders/statuses').then(r => r.json());
+    const sel = document.getElementById('filter-status');
+    statuses.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s; opt.textContent = s;
+        sel.appendChild(opt);
+    });
+}
+
+async function loadOrders(page = 1) {
+    const q = document.getElementById('filter-search').value;
+    const status = document.getElementById('filter-status').value;
+    const from = document.getElementById('filter-from').value;
+    const to = document.getElementById('filter-to').value;
+
+    let url = `/api/orders/search?page=${page}&per_page=20`;
+    if (q) url += `&q=${encodeURIComponent(q)}`;
+    if (status) url += `&status=${encodeURIComponent(status)}`;
+    if (from) url += `&date_from=${from}`;
+    if (to) url += `&date_to=${to}`;
+
+    const data = await fetch(url).then(r => r.json());
+    document.getElementById('order-count').textContent = `${data.total} orders`;
+
+    let html = '<div class="data-table-wrapper"><table class="data-table"><thead><tr>';
+    html += '<th>Order #</th><th>Customer</th><th>Order Date</th><th>Required</th><th>Shipped</th><th>Status</th><th>Action</th>';
+    html += '</tr></thead><tbody>';
+
+    data.data.forEach(o => {
+        html += `<tr>
+            <td><strong>${o.orderNumber}</strong></td>
+            <td>${o.customerName || ''}</td>
+            <td>${o.orderDate}</td>
+            <td>${o.requiredDate}</td>
+            <td>${o.shippedDate || '—'}</td>
+            <td>${statusBadge(o.status)}</td>
+            <td><button class="btn btn-secondary btn-sm" onclick="viewOrder(${o.orderNumber})">View</button></td>
+        </tr>`;
+    });
+
+    html += '</tbody></table></div>';
+    document.getElementById('orders-table').innerHTML = html;
+
+    let pag = '';
+    if (data.pages > 1) {
+        pag += `<button class="pagination-btn" onclick="loadOrders(${page-1})" ${page<=1?'disabled':''}>‹</button>`;
+        for (let i = 1; i <= Math.min(data.pages, 7); i++) {
+            pag += `<button class="pagination-btn ${i===page?'active':''}" onclick="loadOrders(${i})">${i}</button>`;
+        }
+        pag += `<button class="pagination-btn" onclick="loadOrders(${page+1})" ${page>=data.pages?'disabled':''}>›</button>`;
+    }
+    document.getElementById('pagination').innerHTML = pag;
+}
+
+async function viewOrder(orderNumber) {
+    const data = await fetch(`/api/orders/${orderNumber}`).then(r => r.json());
+    document.getElementById('modal-title').textContent = `Order #${data.orderNumber}`;
+
+    let html = `<div class="mb-2"><strong>Customer:</strong> ${data.customerName || 'N/A'}</div>
+        <div class="mb-2"><strong>Status:</strong> ${statusBadge(data.status)}</div>
+        <div class="mb-2"><strong>Order Date:</strong> ${data.orderDate} | <strong>Required:</strong> ${data.requiredDate} | <strong>Shipped:</strong> ${data.shippedDate || '—'}</div>
+        ${data.comments ? '<div class="mb-2"><strong>Comments:</strong> '+data.comments+'</div>' : ''}
+        <hr style="border-color:var(--border-color);margin:16px 0">
+        <div class="card-title mb-2">Order Items</div>
+        <div class="data-table-wrapper"><table class="data-table"><thead><tr>
+        <th>Product</th><th>Qty</th><th>Price Each</th><th>Line Total</th>
+        </tr></thead><tbody>`;
+
+    let total = 0;
+    (data.orderDetails || []).forEach(d => {
+        const lt = d.lineTotal || (d.quantityOrdered * d.priceEach);
+        total += lt;
+        html += `<tr><td>${d.productName || d.productCode}</td>
+                 <td class="text-right">${d.quantityOrdered}</td>
+                 <td class="text-right">$${Number(d.priceEach).toFixed(2)}</td>
+                 <td class="text-right"><strong>$${lt.toLocaleString(undefined,{minimumFractionDigits:2})}</strong></td></tr>`;
+    });
+
+    html += `</tbody><tfoot><tr><td colspan="3" class="text-right"><strong>Grand Total:</strong></td>
+             <td class="text-right"><strong style="color:var(--accent-primary)">$${total.toLocaleString(undefined,{minimumFractionDigits:2})}</strong></td></tr></tfoot></table></div>`;
+
+    document.getElementById('modal-content').innerHTML = html;
+    document.getElementById('order-modal').style.display = 'flex';
+}
+
+function closeModal() {
+    document.getElementById('order-modal').style.display = 'none';
+}
+
+document.getElementById('order-modal').addEventListener('click', function(e) {
+    if (e.target === this) closeModal();
+});
+
+loadStatuses();
+loadOrders();
+</script>
+{% endblock %}

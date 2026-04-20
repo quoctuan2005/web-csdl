@@ -1,0 +1,86 @@
+{% extends 'base.html' %}
+{% block title %}Customers — ClassicModels{% endblock %}
+{% block page_title %}👥 Customers{% endblock %}
+
+{% block content %}
+<div class="filter-bar">
+    <input type="text" class="form-input" id="filter-search" placeholder="Filter by name..." style="max-width:300px" onkeydown="if(event.key==='Enter')loadCustomers()">
+    <select class="form-select" id="filter-country" onchange="loadCustomers()" style="width:auto">
+        <option value="">All Countries</option>
+    </select>
+    <button class="btn btn-primary btn-sm" onclick="loadCustomers()">Apply</button>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <div class="card-title">Customer List</div>
+        <div class="card-subtitle" id="customer-count"></div>
+    </div>
+    <div id="customers-table">
+        <div class="loading"><div class="spinner"></div></div>
+    </div>
+    <div class="pagination" id="pagination"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentPage = 1;
+
+async function loadCountries() {
+    const countries = await fetch('/api/customers/countries').then(r => r.json());
+    const sel = document.getElementById('filter-country');
+    countries.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c; opt.textContent = c;
+        sel.appendChild(opt);
+    });
+}
+
+async function loadCustomers(page = 1) {
+    currentPage = page;
+    const search = document.getElementById('filter-search').value;
+    const country = document.getElementById('filter-country').value;
+
+    let url = `/api/customers?page=${page}&per_page=20`;
+    if (country) url += `&country=${encodeURIComponent(country)}`;
+    if (search) url = `/api/customers/search?q=${encodeURIComponent(search)}&page=${page}&per_page=20`;
+
+    const data = await fetch(url).then(r => r.json());
+    document.getElementById('customer-count').textContent = `${data.total} customers`;
+
+    let html = '<div class="data-table-wrapper"><table class="data-table"><thead><tr>';
+    html += '<th>#</th><th>Customer Name</th><th>Contact</th><th>Phone</th><th>City</th><th>Country</th><th>Credit Limit</th>';
+    html += '</tr></thead><tbody>';
+
+    data.data.forEach(c => {
+        html += `<tr>
+            <td>${c.customerNumber}</td>
+            <td><strong>${c.customerName}</strong></td>
+            <td>${c.contactFirstName || ''} ${c.contactLastName || ''}</td>
+            <td>${c.phone}</td>
+            <td>${c.city}</td>
+            <td>${c.country}</td>
+            <td class="text-right">${c.creditLimit ? '$'+Number(c.creditLimit).toLocaleString() : '—'}</td>
+        </tr>`;
+    });
+
+    html += '</tbody></table></div>';
+    document.getElementById('customers-table').innerHTML = html;
+
+    // Pagination
+    let pag = '';
+    if (data.pages > 1) {
+        pag += `<button class="pagination-btn" onclick="loadCustomers(${page-1})" ${page<=1?'disabled':''}>‹</button>`;
+        for (let i = 1; i <= Math.min(data.pages, 7); i++) {
+            pag += `<button class="pagination-btn ${i===page?'active':''}" onclick="loadCustomers(${i})">${i}</button>`;
+        }
+        pag += `<button class="pagination-btn" onclick="loadCustomers(${page+1})" ${page>=data.pages?'disabled':''}>›</button>`;
+    }
+    document.getElementById('pagination').innerHTML = pag;
+}
+
+loadCountries();
+loadCustomers();
+</script>
+{% endblock %}

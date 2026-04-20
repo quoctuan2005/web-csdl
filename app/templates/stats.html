@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+{% block title %}Statistics — ClassicModels{% endblock %}
+{% block page_title %}📈 Statistics{% endblock %}
+
+{% block content %}
+<!-- Top Customers -->
+<div class="charts-grid">
+    <div class="chart-card full-width">
+        <div class="card-header">
+            <div>
+                <div class="card-title">🌟 Top 10 Customers by Revenue</div>
+                <div class="card-subtitle">Highest spending customers</div>
+            </div>
+        </div>
+        <div id="top-customers-table">
+            <div class="loading"><div class="spinner"></div></div>
+        </div>
+    </div>
+
+    <div class="chart-card">
+        <div class="card-header">
+            <div>
+                <div class="card-title">👨‍💼 Employee Performance</div>
+                <div class="card-subtitle">Sales representative rankings</div>
+            </div>
+        </div>
+        <div class="chart-container">
+            <canvas id="employee-chart"></canvas>
+        </div>
+    </div>
+
+    <div class="chart-card">
+        <div class="card-header">
+            <div>
+                <div class="card-title">📦 Order Status Overview</div>
+                <div class="card-subtitle">Current distribution</div>
+            </div>
+        </div>
+        <div id="status-table"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadStats() {
+    // Top customers
+    const customers = await fetch('/api/stats/top-customers?limit=10').then(r => r.json());
+    let html = '<div class="data-table-wrapper"><table class="data-table"><thead><tr>';
+    html += '<th>#</th><th>Customer</th><th>Country</th><th>Orders</th><th>Revenue</th>';
+    html += '</tr></thead><tbody>';
+    customers.forEach((c, i) => {
+        const medal = i < 3 ? ['🥇','🥈','🥉'][i] : (i+1);
+        html += `<tr>
+            <td>${medal}</td><td><strong>${c.customerName}</strong></td>
+            <td>${c.country}</td><td class="text-right">${c.totalOrders}</td>
+            <td class="text-right"><strong>$${c.totalRevenue.toLocaleString(undefined,{minimumFractionDigits:0})}</strong></td>
+        </tr>`;
+    });
+    html += '</tbody></table></div>';
+    document.getElementById('top-customers-table').innerHTML = html;
+
+    // Employee performance
+    const employees = await fetch('/api/stats/employee-performance').then(r => r.json());
+    new Chart(document.getElementById('employee-chart'), {
+        type: 'bar',
+        data: {
+            labels: employees.slice(0, 10).map(e => e.name),
+            datasets: [{
+                label: 'Revenue',
+                data: employees.slice(0, 10).map(e => e.totalRevenue),
+                backgroundColor: chartColors.slice(0, 10).map(c => c + '99'),
+                borderColor: chartColors.slice(0, 10),
+                borderWidth: 1,
+                borderRadius: 6
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            indexAxis: 'y',
+            plugins: { legend: { display: false } },
+            scales: { x: { ticks: { callback: v => formatNumber(v) } } }
+        }
+    });
+
+    // Order status table
+    const statuses = await fetch('/api/stats/order-status').then(r => r.json());
+    let shtml = '<div class="data-table-wrapper"><table class="data-table"><thead><tr><th>Status</th><th>Count</th><th>%</th></tr></thead><tbody>';
+    const total = statuses.reduce((s, r) => s + r.count, 0);
+    statuses.forEach(s => {
+        const pct = ((s.count / total) * 100).toFixed(1);
+        shtml += `<tr><td>${statusBadge(s.status)}</td><td class="text-right">${s.count}</td><td class="text-right">${pct}%</td></tr>`;
+    });
+    shtml += `</tbody><tfoot><tr><td><strong>Total</strong></td><td class="text-right"><strong>${total}</strong></td><td></td></tr></tfoot></table></div>`;
+    document.getElementById('status-table').innerHTML = shtml;
+}
+
+loadStats();
+</script>
+{% endblock %}

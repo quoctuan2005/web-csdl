@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+{% block title %}Products — ClassicModels{% endblock %}
+{% block page_title %}🏎️ Products{% endblock %}
+
+{% block content %}
+<div class="filter-bar">
+    <input type="text" class="form-input" id="filter-search" placeholder="Search products..." style="max-width:300px" onkeydown="if(event.key==='Enter')loadProducts()">
+    <select class="form-select" id="filter-line" onchange="loadProducts()" style="width:auto">
+        <option value="">All Product Lines</option>
+    </select>
+    <button class="btn btn-primary btn-sm" onclick="loadProducts()">Apply</button>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <div class="card-title">Product Catalog</div>
+        <div class="card-subtitle" id="product-count"></div>
+    </div>
+    <div id="products-table">
+        <div class="loading"><div class="spinner"></div></div>
+    </div>
+    <div class="pagination" id="pagination"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadProductLines() {
+    const lines = await fetch('/api/products/lines').then(r => r.json());
+    const sel = document.getElementById('filter-line');
+    lines.forEach(l => {
+        const opt = document.createElement('option');
+        opt.value = l.productLine; opt.textContent = l.productLine;
+        sel.appendChild(opt);
+    });
+}
+
+async function loadProducts(page = 1) {
+    const q = document.getElementById('filter-search').value;
+    const line = document.getElementById('filter-line').value;
+
+    let url;
+    if (q) {
+        url = `/api/products/search?q=${encodeURIComponent(q)}&page=${page}&per_page=20`;
+    } else {
+        url = `/api/products?page=${page}&per_page=20`;
+        if (line) url += `&product_line=${encodeURIComponent(line)}`;
+    }
+
+    const data = await fetch(url).then(r => r.json());
+    document.getElementById('product-count').textContent = `${data.total} products`;
+
+    let html = '<div class="data-table-wrapper"><table class="data-table"><thead><tr>';
+    html += '<th>Code</th><th>Product Name</th><th>Product Line</th><th>Scale</th><th>Vendor</th><th>In Stock</th><th>Buy Price</th><th>MSRP</th>';
+    html += '</tr></thead><tbody>';
+
+    data.data.forEach(p => {
+        const stockClass = p.quantityInStock < 500 ? 'text-danger' : p.quantityInStock < 2000 ? 'text-warning' : 'text-success';
+        html += `<tr>
+            <td>${p.productCode}</td>
+            <td><strong>${p.productName}</strong></td>
+            <td><span class="badge badge-primary">${p.productLine}</span></td>
+            <td>${p.productScale}</td>
+            <td>${p.productVendor}</td>
+            <td class="text-right ${stockClass}">${p.quantityInStock.toLocaleString()}</td>
+            <td class="text-right">$${Number(p.buyPrice).toFixed(2)}</td>
+            <td class="text-right">$${Number(p.MSRP).toFixed(2)}</td>
+        </tr>`;
+    });
+
+    html += '</tbody></table></div>';
+    document.getElementById('products-table').innerHTML = html;
+
+    let pag = '';
+    if (data.pages > 1) {
+        pag += `<button class="pagination-btn" onclick="loadProducts(${page-1})" ${page<=1?'disabled':''}>‹</button>`;
+        for (let i = 1; i <= Math.min(data.pages, 7); i++) {
+            pag += `<button class="pagination-btn ${i===page?'active':''}" onclick="loadProducts(${i})">${i}</button>`;
+        }
+        pag += `<button class="pagination-btn" onclick="loadProducts(${page+1})" ${page>=data.pages?'disabled':''}>›</button>`;
+    }
+    document.getElementById('pagination').innerHTML = pag;
+}
+
+loadProductLines();
+loadProducts();
+</script>
+{% endblock %}

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="ClassicModels Analytics Dashboard — Business Intelligence for Classic Car Models">
+    <title>{% block title %}ClassicModels Dashboard{% endblock %}</title>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+
+    <!-- PivotTable.js + jQuery UI -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pivottable@2.23.0/dist/pivot.min.css">
+    <link rel="stylesheet" href="https://code.jquery.com/ui/1.14.1/themes/base/jquery-ui.css">
+    <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
+    <script src="https://code.jquery.com/ui/1.14.1/jquery-ui.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/pivottable@2.23.0/dist/pivot.min.js"></script>
+
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block head %}{% endblock %}
+</head>
+<body>
+    <div class="app-wrapper">
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <div class="sidebar-logo">🚗</div>
+                <div>
+                    <div class="sidebar-title">Lâm</div>
+                    <div class="sidebar-subtitle">Analytics Dashboard</div>
+                </div>
+            </div>
+            <nav class="sidebar-nav">
+                <div class="nav-section-title">Main</div>
+                <a href="/" class="nav-item {% if request.path == '/' %}active{% endif %}" id="nav-dashboard">
+                    <span class="nav-icon">📊</span> Dashboard
+                </a>
+                <a href="/search" class="nav-item {% if request.path == '/search' %}active{% endif %}" id="nav-search">
+                    <span class="nav-icon">🔍</span> Search
+                </a>
+
+                <div class="nav-section-title">Data</div>
+                <a href="/customers" class="nav-item {% if request.path == '/customers' %}active{% endif %}" id="nav-customers">
+                    <span class="nav-icon">👥</span> Customers
+                </a>
+                <a href="/orders" class="nav-item {% if request.path == '/orders' %}active{% endif %}" id="nav-orders">
+                    <span class="nav-icon">📦</span> Orders
+                </a>
+                <a href="/products" class="nav-item {% if request.path == '/products' %}active{% endif %}" id="nav-products">
+                    <span class="nav-icon">🏎️</span> Products
+                </a>
+
+                <div class="nav-section-title">Analytics</div>
+                <a href="/stats" class="nav-item {% if request.path == '/stats' %}active{% endif %}" id="nav-stats">
+                    <span class="nav-icon">📈</span> Statistics
+                </a>
+                <a href="/reports" class="nav-item {% if request.path == '/reports' %}active{% endif %}" id="nav-reports">
+                    <span class="nav-icon">📋</span> Reports
+                </a>
+                <a href="/pivot" class="nav-item {% if request.path == '/pivot' %}active{% endif %}" id="nav-pivot">
+                    <span class="nav-icon">🔄</span> Pivot Table
+                </a>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <header class="topbar">
+                <div class="d-flex align-center gap-2">
+                    <button class="mobile-menu-btn" onclick="toggleSidebar()" id="menu-toggle">☰</button>
+                    <h1 class="topbar-title">{% block page_title %}Dashboard{% endblock %}</h1>
+                </div>
+                <div class="topbar-actions">
+                    {% block topbar_actions %}{% endblock %}
+                </div>
+            </header>
+            <div class="page-content">
+                {% block content %}{% endblock %}
+            </div>
+        </main>
+    </div>
+
+    <!-- Chatbot -->
+    <button class="chatbot-toggle" onclick="toggleChatbot()" id="chatbot-toggle-btn" title="Open Chatbot">🤖</button>
+    <div class="chatbot-panel" id="chatbot-panel">
+        <div class="chatbot-header">
+            <div>
+                <div class="chatbot-header-title">🤖 Analytics Assistant</div>
+                <div class="chatbot-header-subtitle">Ask me about your data</div>
+            </div>
+        </div>
+        <div class="chatbot-messages" id="chatbot-messages">
+            <div class="chat-message bot">👋 Hello! I'm your analytics assistant. Ask me about revenue, top products, customers, or type <strong>help</strong> for all options.</div>
+        </div>
+        <div class="chatbot-input-area">
+            <input type="text" id="chatbot-input" placeholder="Ask a question..." onkeydown="if(event.key==='Enter')sendChat()">
+            <button onclick="sendChat()" id="chatbot-send-btn">➤</button>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script>
+        // Mobile sidebar toggle
+        function toggleSidebar() {
+            document.getElementById('sidebar').classList.toggle('open');
+        }
+
+        // Chatbot
+        function toggleChatbot() {
+            document.getElementById('chatbot-panel').classList.toggle('open');
+        }
+
+        async function sendChat() {
+            const input = document.getElementById('chatbot-input');
+            const msg = input.value.trim();
+            if (!msg) return;
+
+            const messagesDiv = document.getElementById('chatbot-messages');
+
+            // Add user message
+            const userDiv = document.createElement('div');
+            userDiv.className = 'chat-message user';
+            userDiv.textContent = msg;
+            messagesDiv.appendChild(userDiv);
+
+            input.value = '';
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+
+            // Call API
+            try {
+                const res = await fetch('/api/chatbot', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: msg })
+                });
+                const data = await res.json();
+
+                const botDiv = document.createElement('div');
+                botDiv.className = 'chat-message bot';
+                botDiv.textContent = data.response;
+                messagesDiv.appendChild(botDiv);
+            } catch (e) {
+                const errDiv = document.createElement('div');
+                errDiv.className = 'chat-message bot';
+                errDiv.textContent = '❌ Error connecting to server.';
+                messagesDiv.appendChild(errDiv);
+            }
+
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        // Utility: format number
+        function formatNumber(num) {
+            if (num >= 1000000) return '$' + (num / 1000000).toFixed(1) + 'M';
+            if (num >= 1000) return '$' + (num / 1000).toFixed(1) + 'K';
+            return '$' + num.toFixed(0);
+        }
+
+        function formatCount(num) {
+            return num.toLocaleString();
+        }
+
+        // Utility: status badge
+        function statusBadge(status) {
+            const map = {
+                'Shipped': 'badge-success',
+                'Resolved': 'badge-success',
+                'Completed': 'badge-success',
+                'In Process': 'badge-info',
+                'On Hold': 'badge-warning',
+                'Disputed': 'badge-warning',
+                'Cancelled': 'badge-danger'
+            };
+            const cls = map[status] || 'badge-primary';
+            return `<span class="badge ${cls}">${status}</span>`;
+        }
+
+        // Chart color palette
+        const chartColors = [
+            '#6366f1', '#8b5cf6', '#06b6d4', '#10b981', '#f59e0b',
+            '#ef4444', '#ec4899', '#14b8a6', '#f97316', '#3b82f6',
+            '#a855f7', '#22d3ee', '#84cc16', '#e11d48', '#0ea5e9'
+        ];
+
+        const chartColorsBg = chartColors.map(c => c + '33');
+
+        // Common chart defaults
+        Chart.defaults.color = '#5a6178';
+        Chart.defaults.borderColor = 'rgba(0, 0, 0, 0.06)';
+        Chart.defaults.font.family = 'Inter';
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

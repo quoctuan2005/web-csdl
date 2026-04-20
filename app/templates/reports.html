@@ -1,0 +1,220 @@
+{% extends 'base.html' %}
+{% block title %}Reports — ClassicModels{% endblock %}
+{% block page_title %}📋 Reports{% endblock %}
+
+{% block content %}
+<div class="tabs">
+    <button class="tab-btn active" onclick="showReport('monthly')" id="tab-monthly">Monthly Sales</button>
+    <button class="tab-btn" onclick="showReport('country')" id="tab-country">By Country</button>
+    <button class="tab-btn" onclick="showReport('productline')" id="tab-productline">By Product Line</button>
+    <button class="tab-btn" onclick="showReport('credit')" id="tab-credit">Customer Credit</button>
+</div>
+
+<div id="report-monthly" class="report-section">
+    <div class="filter-bar">
+        <select class="form-select" id="report-year" onchange="loadMonthlySales()" style="width:auto">
+            <option value="">All Years</option>
+        </select>
+    </div>
+    <div class="charts-grid">
+        <div class="chart-card full-width">
+            <div class="card-header">
+                <div class="card-title">Monthly Sales Trend</div>
+            </div>
+            <div class="chart-container">
+                <canvas id="monthly-chart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-title mb-2">Detailed Monthly Report</div>
+        <div id="monthly-table"><div class="loading"><div class="spinner"></div></div></div>
+    </div>
+</div>
+
+<div id="report-country" class="report-section" style="display:none">
+    <div class="charts-grid">
+        <div class="chart-card full-width">
+            <div class="card-header"><div class="card-title">Revenue by Country</div></div>
+            <div class="chart-container"><canvas id="country-report-chart"></canvas></div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-title mb-2">Country Report</div>
+        <div id="country-table"><div class="loading"><div class="spinner"></div></div></div>
+    </div>
+</div>
+
+<div id="report-productline" class="report-section" style="display:none">
+    <div class="charts-grid">
+        <div class="chart-card full-width">
+            <div class="card-header"><div class="card-title">Revenue by Product Line</div></div>
+            <div class="chart-container"><canvas id="pl-report-chart"></canvas></div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-title mb-2">Product Line Report</div>
+        <div id="pl-table"><div class="loading"><div class="spinner"></div></div></div>
+    </div>
+</div>
+
+<div id="report-credit" class="report-section" style="display:none">
+    <div class="card">
+        <div class="card-title mb-2">Customer Credit Analysis</div>
+        <div class="card-subtitle mb-3">Credit limit vs. total payments — identifies utilization</div>
+        <div id="credit-table"><div class="loading"><div class="spinner"></div></div></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let monthlyChart, countryReportChart, plReportChart;
+
+function showReport(name) {
+    document.querySelectorAll('.report-section').forEach(s => s.style.display = 'none');
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById(`report-${name}`).style.display = 'block';
+    document.getElementById(`tab-${name}`).classList.add('active');
+}
+
+async function loadYears() {
+    const years = await fetch('/api/stats/years').then(r => r.json());
+    const sel = document.getElementById('report-year');
+    years.forEach(y => { const o = document.createElement('option'); o.value=y; o.textContent=y; sel.appendChild(o); });
+}
+
+async function loadMonthlySales() {
+    const year = document.getElementById('report-year').value;
+    const url = year ? `/api/reports/monthly-sales?year=${year}` : '/api/reports/monthly-sales';
+    const data = await fetch(url).then(r => r.json());
+
+    const labels = data.map(d => `${d.monthName} ${d.year}`);
+
+    if (monthlyChart) monthlyChart.destroy();
+    monthlyChart = new Chart(document.getElementById('monthly-chart'), {
+        type: 'bar',
+        data: {
+            labels,
+            datasets: [{
+                label: 'Revenue ($)',
+                data: data.map(d => d.revenue),
+                backgroundColor: '#6366f199',
+                borderColor: '#6366f1',
+                borderWidth: 1,
+                borderRadius: 6
+            },{
+                label: 'Orders',
+                data: data.map(d => d.orderCount),
+                type: 'line',
+                borderColor: '#10b981',
+                backgroundColor: 'transparent',
+                yAxisID: 'y1',
+                tension: 0.4,
+                pointRadius: 4
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            scales: {
+                y: { position: 'left', ticks: { callback: v => formatNumber(v) } },
+                y1: { position: 'right', grid: { display: false }, title: { display: true, text: 'Orders' } }
+            }
+        }
+    });
+
+    // Table
+    let html = '<div class="data-table-wrapper"><table class="data-table"><thead><tr><th>Month</th><th>Orders</th><th>Customers</th><th>Qty Sold</th><th>Revenue</th></tr></thead><tbody>';
+    let totalRev = 0, totalOrd = 0, totalQty = 0;
+    data.forEach(d => {
+        totalRev += d.revenue; totalOrd += d.orderCount; totalQty += d.totalQuantity;
+        html += `<tr><td>${d.monthName} ${d.year}</td><td class="text-right">${d.orderCount}</td>
+                 <td class="text-right">${d.customerCount}</td><td class="text-right">${d.totalQuantity.toLocaleString()}</td>
+                 <td class="text-right"><strong>$${d.revenue.toLocaleString(undefined,{minimumFractionDigits:0})}</strong></td></tr>`;
+    });
+    html += `</tbody><tfoot><tr><td><strong>Total</strong></td><td class="text-right"><strong>${totalOrd}</strong></td><td></td>
+             <td class="text-right"><strong>${totalQty.toLocaleString()}</strong></td>
+             <td class="text-right"><strong style="color:var(--accent-primary)">$${totalRev.toLocaleString(undefined,{minimumFractionDigits:0})}</strong></td></tr></tfoot></table></div>`;
+    document.getElementById('monthly-table').innerHTML = html;
+}
+
+async function loadCountryReport() {
+    const data = await fetch('/api/reports/by-country').then(r => r.json());
+
+    countryReportChart = new Chart(document.getElementById('country-report-chart'), {
+        type: 'bar',
+        data: {
+            labels: data.map(d => d.country),
+            datasets: [{
+                label: 'Revenue', data: data.map(d => d.revenue),
+                backgroundColor: chartColors.slice(0, data.length).map(c => c + '99'),
+                borderColor: chartColors.slice(0, data.length), borderWidth: 1, borderRadius: 6
+            }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+            scales: { y: { ticks: { callback: v => formatNumber(v) } } } }
+    });
+
+    let html = '<div class="data-table-wrapper"><table class="data-table"><thead><tr><th>Country</th><th>Customers</th><th>Orders</th><th>Qty</th><th>Revenue</th></tr></thead><tbody>';
+    data.forEach(d => {
+        html += `<tr><td><strong>${d.country}</strong></td><td class="text-right">${d.customerCount}</td>
+                 <td class="text-right">${d.orderCount}</td><td class="text-right">${d.totalQuantity.toLocaleString()}</td>
+                 <td class="text-right"><strong>$${d.revenue.toLocaleString(undefined,{minimumFractionDigits:0})}</strong></td></tr>`;
+    });
+    html += '</tbody></table></div>';
+    document.getElementById('country-table').innerHTML = html;
+}
+
+async function loadPLReport() {
+    const data = await fetch('/api/reports/by-productline').then(r => r.json());
+
+    plReportChart = new Chart(document.getElementById('pl-report-chart'), {
+        type: 'bar',
+        data: {
+            labels: data.map(d => d.productLine),
+            datasets: [
+                { label: 'Revenue', data: data.map(d => d.revenue), backgroundColor: '#6366f199', borderColor: '#6366f1', borderWidth: 1, borderRadius: 6 },
+                { label: 'Avg Price', data: data.map(d => d.avgPrice), type: 'line', borderColor: '#f59e0b', yAxisID: 'y1', tension: 0.4 }
+            ]
+        },
+        options: { responsive: true, maintainAspectRatio: false,
+            scales: {
+                y: { ticks: { callback: v => formatNumber(v) } },
+                y1: { position: 'right', grid: { display: false } }
+            }
+        }
+    });
+
+    let html = '<div class="data-table-wrapper"><table class="data-table"><thead><tr><th>Product Line</th><th>Products</th><th>Orders</th><th>Qty</th><th>Avg Price</th><th>Revenue</th></tr></thead><tbody>';
+    data.forEach(d => {
+        html += `<tr><td><span class="badge badge-primary">${d.productLine}</span></td><td class="text-right">${d.productCount}</td>
+                 <td class="text-right">${d.orderCount}</td><td class="text-right">${d.totalQuantity.toLocaleString()}</td>
+                 <td class="text-right">$${d.avgPrice.toFixed(2)}</td>
+                 <td class="text-right"><strong>$${d.revenue.toLocaleString(undefined,{minimumFractionDigits:0})}</strong></td></tr>`;
+    });
+    html += '</tbody></table></div>';
+    document.getElementById('pl-table').innerHTML = html;
+}
+
+async function loadCreditReport() {
+    const data = await fetch('/api/reports/customer-credit').then(r => r.json());
+
+    let html = '<div class="data-table-wrapper"><table class="data-table"><thead><tr><th>Customer</th><th>Country</th><th>Credit Limit</th><th>Total Paid</th><th>Utilization</th></tr></thead><tbody>';
+    data.forEach(d => {
+        const utilClass = d.utilization > 80 ? 'text-danger' : d.utilization > 50 ? 'text-warning' : 'text-success';
+        html += `<tr><td><strong>${d.customerName}</strong></td><td>${d.country}</td>
+                 <td class="text-right">$${d.creditLimit.toLocaleString()}</td>
+                 <td class="text-right">$${d.totalPaid.toLocaleString(undefined,{minimumFractionDigits:0})}</td>
+                 <td class="text-right ${utilClass}"><strong>${d.utilization}%</strong></td></tr>`;
+    });
+    html += '</tbody></table></div>';
+    document.getElementById('credit-table').innerHTML = html;
+}
+
+loadYears();
+loadMonthlySales();
+loadCountryReport();
+loadPLReport();
+loadCreditReport();
+</script>
+{% endblock %}

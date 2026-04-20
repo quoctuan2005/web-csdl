@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% block title %}Pivot Table — ClassicModels{% endblock %}
+{% block page_title %}🔄 Pivot Table{% endblock %}
+
+{% block content %}
+<div class="card mb-3">
+    <div class="card-header">
+        <div>
+            <div class="card-title">Interactive Pivot Table</div>
+            <div class="card-subtitle">Drag and drop fields to analyze data from multiple dimensions</div>
+        </div>
+        <div class="d-flex gap-2">
+            <button class="btn btn-secondary btn-sm" onclick="loadPreset('revenue-by-month')">📅 Revenue × Month</button>
+            <button class="btn btn-secondary btn-sm" onclick="loadPreset('revenue-by-country')">🌍 Revenue × Country</button>
+            <button class="btn btn-secondary btn-sm" onclick="loadPreset('qty-by-productline')">📦 Qty × Product Line</button>
+        </div>
+    </div>
+    <div id="pivot-loading" class="loading"><div class="spinner"></div></div>
+    <div id="pivot-output" style="overflow:auto;"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let pivotData = [];
+
+async function loadPivotData() {
+    document.getElementById('pivot-loading').style.display = 'flex';
+    pivotData = await fetch('/api/pivot/sales-data').then(r => r.json());
+    document.getElementById('pivot-loading').style.display = 'none';
+    loadPreset('revenue-by-month');
+}
+
+function loadPreset(preset) {
+    const configs = {
+        'revenue-by-month': {
+            rows: ['Product Line'],
+            cols: ['Year', 'Month'],
+            vals: ['Line Total'],
+            aggregatorName: 'Sum',
+            rendererName: 'Table'
+        },
+        'revenue-by-country': {
+            rows: ['Country'],
+            cols: ['Year'],
+            vals: ['Line Total'],
+            aggregatorName: 'Sum',
+            rendererName: 'Table'
+        },
+        'qty-by-productline': {
+            rows: ['Product Line'],
+            cols: ['Year', 'Quarter'],
+            vals: ['Quantity'],
+            aggregatorName: 'Sum',
+            rendererName: 'Table'
+        }
+    };
+
+    const cfg = configs[preset] || configs['revenue-by-month'];
+
+    $('#pivot-output').pivotUI(pivotData, {
+        rows: cfg.rows,
+        cols: cfg.cols,
+        vals: cfg.vals,
+        aggregatorName: cfg.aggregatorName,
+        rendererName: cfg.rendererName,
+        renderers: $.extend($.pivotUtilities.renderers),
+        unusedAttrsVertical: true
+    }, true);
+}
+
+loadPivotData();
+</script>
+{% endblock %}
